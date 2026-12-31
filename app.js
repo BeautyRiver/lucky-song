@@ -633,7 +633,8 @@
     const note=$('.ask small'), title=byId.get(first).title;
     note.textContent='내 '+year+'년 첫 곡은 〈'+title+'〉';
   }
-  const fonts=Promise.all(['700 48px Galmuri','400 48px Galmuri','400 15px Galmuri14'].map(f=>document.fonts.load(f,'올해의 행운송'))).catch(()=>{});
+  // The last letter also fetches the two hanja that the bold face borrows from the regular one.
+  const fonts=Promise.all(['700 48px Galmuri','400 48px Galmuri','400 15px Galmuri14'].map(f=>document.fonts.load(f,'올해의 행운송英'))).catch(()=>{});
   fonts.then(()=>{
     Stage.redraw();Stage.start();
     // Prepare the largest letters now, so nothing stutters during the first draw.
