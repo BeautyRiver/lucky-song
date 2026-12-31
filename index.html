@@ -2,212 +2,28 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#050206">
-  <meta name="description" content="만약, 새해 첫 곡이 올해를 정한다면? 릴을 돌려 올해의 행운송을 뽑아 보세요.">
   <meta name="robots" content="noindex">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="WHATIF.EXE">
   <meta property="og:title" content="올해의 행운송">
   <meta property="og:description" content="만약, 새해 첫 곡이 올해를 정한다면?">
-  <meta property="og:url" content="https://beautyriver.github.io/lucky-song/">
-  <meta property="og:image" content="https://beautyriver.github.io/lucky-song/og.png">
+  <meta property="og:url" content="https://whatif-song.pages.dev/">
+  <meta property="og:image" content="https://whatif-song.pages.dev/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <title>올해의 행운송 · WHATIF.EXE</title>
-  <link rel="stylesheet" href="style.css">
   <link rel="icon" href="data:,">
-  <link rel="preconnect" href="https://audio-ssl.itunes.apple.com" crossorigin>
-  <link rel="preconnect" href="https://is1-ssl.mzstatic.com" crossorigin>
-  <script defer src="songs.js"></script>
-  <script defer src="official.js"></script>
-  <script defer src="previews.js"></script>
-  <script defer src="fortunes.js"></script>
-  <script defer src="forecast.js"></script>
-  <script defer src="fx.js"></script>
-  <script defer src="sprites.js"></script>
-  <script defer src="face.js"></script>
-  <script defer src="letters.js"></script>
-  <script defer src="cabinet.js"></script>
-  <script defer src="sound.js"></script>
-  <script defer src="stage.js"></script>
-  <script defer src="library.js"></script>
-  <script defer src="result.js"></script>
-  <script defer src="card.js"></script>
-  <script defer src="show.js"></script>
-  <script defer src="app.js"></script>
+  <noscript><meta http-equiv="refresh" content="0; url=https://whatif-song.pages.dev/"></noscript>
+  <script>
+    // The site has moved. What was drawn here goes along, so the first song of the year stays the same.
+    const kept={};
+    try{for(const key of Object.keys(localStorage))if(/^lucky\.(first|count|recent|collection)\.\d{4}$/.test(key))kept[key.slice(6)]=JSON.parse(localStorage[key]);}catch{}
+    location.replace('https://whatif-song.pages.dev/'+(Object.keys(kept).length?'#from='+encodeURIComponent(JSON.stringify(kept)):''));
+  </script>
+  <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#050206;font:16px/1.6 'Malgun Gothic',sans-serif}a{color:#ffc83d}</style>
 </head>
-<body class="off">
-  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <symbol id="volume" viewBox="0 0 20 20"><path d="M1 7h4V5h2V3h3v14H7v-2H5v-2H1zM12 6h2v2h1v4h-1v2h-2v-2h1V8h-1zM15 3h2v2h1v2h1v6h-1v2h-1v2h-2v-2h1v-2h1V7h-1V5h-1z"/></symbol>
-      <symbol id="muted" viewBox="0 0 20 20"><path d="M1 7h4V5h2V3h3v14H7v-2H5v-2H1zM12 7h2v2h2V7h2v2h-2v2h2v2h-2v-2h-2v2h-2v-2h2V9h-2z"/></symbol>
-      <symbol id="question" viewBox="0 0 20 20"><path d="M6 2h8v2h2v6h-2v2h-3v2H8v-4h3V8h2V5H7v2H4V4h2zM8 16h3v3H8z"/></symbol>
-      <symbol id="cross" viewBox="0 0 20 20"><path d="M3 3h3v2h2v2h4V5h2V3h3v3h-2v2h-2v4h2v2h2v3h-3v-2h-2v-2H8v2H6v2H3v-3h2v-2h2V8H5V6H3z"/></symbol>
-      <symbol id="play" viewBox="0 0 20 20"><path d="M5 2h3v2h3v2h3v2h3v4h-3v2h-3v2H8v2H5z"/></symbol>
-      <symbol id="out" viewBox="0 0 20 20"><path d="M7 3h10v10h-3V9h-2v2h-2v2H8v2H6v2H3v-3h2v-2h2v-2h2V8h2V6H7z"/></symbol>
-      <symbol id="pause" viewBox="0 0 20 20"><path d="M4 3h4v14H4zm8 0h4v14h-4z"/></symbol>
-    </defs>
-  </svg>
-
-  <div id="room" aria-hidden="true">
-    <canvas id="stage"></canvas>
-    <canvas id="bloom"></canvas>
-    <div id="scan"></div>
-  </div>
-
-  <main id="play">
-    <h1 class="sr">올해의 행운송</h1>
-    <button id="poke" aria-label="TV 얼굴 누르기"></button>
-    <button id="lever" aria-label="레버 당기기"></button>
-    <button id="spin"><span>올해의 곡 뽑기</span></button>
-  </main>
-  <button id="catch" aria-label="건너뛰기" hidden></button>
-  <p id="live" class="sr" role="status"></p>
-
-  <div id="corner">
-    <button id="helpButton" aria-label="이용 방법"><svg><use href="#question"/></svg></button>
-    <button id="sound" aria-label="소리" aria-pressed="true"><svg><use href="#volume"/></svg></button>
-  </div>
-  <nav id="menu" aria-label="메뉴">
-    <button id="library">전체 노래</button>
-    <button id="history">지난 곡</button>
-    <button id="collection">히든 <b id="unlocked">0/3</b></button>
-  </nav>
-
-  <section id="gate" aria-labelledby="hook">
-    <div class="window">
-      <header class="bar"><canvas class="mark"></canvas><b>WHATIF.EXE</b><span class="boxes" aria-hidden="true"><i>_</i><i class="square"></i><i><svg><use href="#cross"/></svg></i></span></header>
-      <div class="bed"><canvas id="bed" width="168" height="48" aria-hidden="true"></canvas></div>
-      <div class="ask">
-        <p id="hook">만약, 새해 첫 곡이<br>올해를 정한다면?</p>
-        <button id="run" class="gold">실행</button>
-        <small>노래가 나와요. 소리를 켜 주세요.</small>
-      </div>
-    </div>
-  </section>
-
-  <dialog id="result" aria-labelledby="songTitle">
-    <div class="window">
-      <header class="bar"><canvas class="mark"></canvas><b>WHATIF.EXE</b><span class="boxes"><i aria-hidden="true">_</i><i class="square" aria-hidden="true"></i><button class="close" aria-label="결과 닫기"><svg><use href="#cross"/></svg></button></span></header>
-      <div class="scroll">
-        <div id="hero">
-          <canvas id="gaze" aria-hidden="true"></canvas>
-          <button id="toggle" aria-label="노래 멈추기"><img id="cover" alt="" crossorigin="anonymous" referrerpolicy="no-referrer"><canvas id="emblem" aria-hidden="true"></canvas><span aria-hidden="true"><svg><use href="#pause"/></svg></span></button>
-          <span id="badge"></span>
-        </div>
-        <div id="who"><h2 id="songTitle" tabindex="-1"><canvas aria-hidden="true"></canvas><span class="sr"></span></h2><p id="artist"></p></div>
-        <div id="fate"><h3 id="fortuneName"></h3><p id="reading"></p></div>
-        <div id="video" hidden></div>
-        <div id="year">
-          <p id="yearName"></p>
-          <canvas id="wave" role="img"></canvas>
-          <p id="month"></p>
-        </div>
-        <div class="go">
-          <a id="youtube" class="gold" target="_blank" rel="noopener noreferrer">YouTube에서 이어 듣기</a>
-          <button id="saveCard" class="line">카드 저장</button>
-        </div>
-        <div class="more">
-          <a id="apple" target="_blank" rel="noopener noreferrer">Apple Music</a>
-          <a id="melon" target="_blank" rel="noopener noreferrer">멜론</a>
-          <button id="linkResult">내 음원</button>
-          <button id="again">다시 뽑기</button>
-        </div>
-        <p id="credit"></p>
-        <p id="saveInfo" role="status"></p>
-      </div>
-    </div>
-  </dialog>
-
-  <dialog id="cardView" aria-labelledby="cardTitle">
-    <div class="window small">
-      <header class="bar"><canvas class="mark"></canvas><h2 id="cardTitle">행운송 카드</h2><span class="boxes"><button class="close" aria-label="카드 닫기"><svg><use href="#cross"/></svg></button></span></header>
-      <img alt="">
-      <p class="hint">길게 눌러 저장하거나 화면을 캡처해 주세요.</p>
-    </div>
-  </dialog>
-
-  <dialog id="catalog" aria-labelledby="catalogTitle">
-    <div class="window">
-      <header class="bar"><canvas class="mark"></canvas><h2 id="catalogTitle">전체 노래</h2><span class="boxes"><button class="close" aria-label="전체 노래 닫기"><svg><use href="#cross"/></svg></button></span></header>
-      <div class="filters" role="group" aria-label="운세별 노래"></div>
-      <input id="search" aria-label="곡명, 가수 검색" placeholder="곡명, 가수 검색" type="search" autocomplete="off">
-      <div class="list" id="tracks"></div>
-      <div class="foot"><p id="fileSummary"></p><button id="openSources">내 음원 연결</button></div>
-    </div>
-  </dialog>
-
-  <dialog id="records" aria-labelledby="recordsTitle">
-    <div class="window">
-      <header class="bar"><canvas class="mark"></canvas><h2 id="recordsTitle">지난 곡</h2><span class="boxes"><button class="close" aria-label="지난 곡 닫기"><svg><use href="#cross"/></svg></button></span></header>
-      <div id="firstSong"></div>
-      <div class="list" id="past"></div>
-    </div>
-  </dialog>
-
-  <dialog id="secrets" aria-labelledby="secretsTitle">
-    <div class="window small">
-      <header class="bar"><canvas class="mark"></canvas><h2 id="secretsTitle">히든 운세</h2><span class="boxes"><button class="close" aria-label="히든 운세 닫기"><svg><use href="#cross"/></svg></button></span></header>
-      <div class="scroll pad">
-        <p id="rareSummary"></p>
-        <div id="badges"></div>
-        <p class="hint" id="chances"></p>
-      </div>
-    </div>
-  </dialog>
-
-  <dialog id="guide" aria-labelledby="guideTitle">
-    <div class="window small">
-      <header class="bar"><canvas class="mark"></canvas><h2 id="guideTitle">이용 방법</h2><span class="boxes"><button class="close" aria-label="이용 방법 닫기"><svg><use href="#cross"/></svg></button></span></header>
-      <div class="scroll pad">
-        <p><b>1.</b> 버튼을 누르거나 레버를 당기면 릴이 돌고, 세 개가 차례대로 멈춰요.</p>
-        <p><b>2.</b> 그림 세 개가 모이면 올해의 운세가 나와요. 이어서 불이 꺼지고, 올해의 곡이 흘러나와요.</p>
-        <p><b>3.</b> 미리듣기 30초가 1월부터 12월까지예요. 그래프의 달을 누르면 그 부분부터 들을 수 있어요.</p>
-        <div id="legend"></div>
-        <p class="hint">히든 운세 세 가지는 각각 1% 확률로 나와요. 같은 곡은 목록을 한 바퀴 돌 때까지 다시 나오지 않아요.</p>
-        <p class="hint">운세가 나온 뒤에 화면을 누르면 빨리 넘어가요.</p>
-        <label class="tick"><input type="checkbox" id="less">화면 움직임 줄이기</label>
-        <p class="hint">재미로 보는 새해 운세예요.</p>
-      </div>
-    </div>
-  </dialog>
-
-  <dialog id="sources" aria-labelledby="sourceTitle">
-    <div class="window">
-      <header class="bar"><canvas class="mark"></canvas><h2 id="sourceTitle">내 음원 연결</h2><span class="boxes"><button class="close" aria-label="내 음원 연결 닫기"><svg><use href="#cross"/></svg></button></span></header>
-      <div class="scroll pad">
-        <div id="filedrop">
-          <b>내 음악 파일로 듣기</b>
-          <p>파일 이름이 곡명이나 ‘가수&nbsp;-&nbsp;곡명’이면 미리듣기 대신 내 파일이 처음부터 끝까지 나와요.</p>
-          <div class="fileButtons"><button id="chooseFiles" class="gold">파일 선택</button><button id="chooseFolder" class="line">폴더 선택</button></div>
-          <p class="mouse">여기로 끌어다 놓아도 돼요.</p>
-          <input type="file" hidden multiple id="files" accept="audio/*,.mp3,.m4a,.ogg,.flac,.wav">
-          <input type="file" hidden multiple webkitdirectory id="folderFiles" accept="audio/*">
-        </div>
-        <p id="fileHint" role="status"></p>
-        <label id="poolSetting"><input type="checkbox" id="onlyConnected">연결된 노래만 뽑기</label>
-        <p class="hint" id="poolHint"></p>
-        <details id="videoSettings">
-          <summary>내 YouTube 영상 연결</summary>
-          <div class="settings">
-            <p id="videoHint"></p>
-            <label>추천곡<select id="pickSong"></select></label>
-            <label>직접 올린 영상 주소<input type="url" id="videoURL" placeholder="https://youtu.be/…" inputmode="url"></label>
-            <div class="fileButtons"><button id="storeVideo" class="line">영상 연결</button><button id="unlinkVideo" class="line">해제</button></div>
-            <p role="status" id="videoStatus"></p>
-            <b>여러 곡 한 번에 연결</b>
-            <p>TSV 양식의 마지막 열에 직접 올린 영상 주소를 넣어 주세요. 빈칸은 기존 연결을 유지해요.</p>
-            <div class="fileButtons"><button class="line" id="saveList">양식 저장</button><button class="line" id="importList">목록 불러오기</button></div>
-            <input type="file" id="linksFile" accept=".tsv,.txt,text/tab-separated-values" hidden>
-            <p id="listReport" role="status"></p>
-          </div>
-        </details>
-        <button class="line" id="clearFiles">파일 연결 모두 해제</button>
-        <a id="saveTheme" download hidden></a>
-      </div>
-    </div>
-  </dialog>
-</body>
+<body><a href="https://whatif-song.pages.dev/">올해의 행운송으로 가기</a></body>
 </html>
