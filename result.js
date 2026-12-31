@@ -3,13 +3,16 @@ const Result=(()=>{
   const $=selector=>document.querySelector(selector);
   const dialog=$('#result'), cover=$('#cover'), emblem=$('#emblem'), gaze=$('#gaze'), wave=$('#wave'), month=$('#month');
   const tones={fear:['#ff5a4a','#ffb591'],cozy:['#4ef1ba','#a0ffcb'],crush:['#ff83ae','#ffc8d8'],gold:['#ffce3a','#ffe978'],all:['#ffce3a','#a0ffcb']};
-  const face={dx:0,dy:0,tx:0,ty:0,pop:0,blink:0,next:2,joy:0,bars:0};
-  let song=null,view=null,unit=2,clock=0,shownMonth=-2,shownBar=-1,shownEnd=false,loops=0,lastTime=0,limit=30,note='',typing=0,waiting=false;
+  const face={dx:0,dy:0,tx:0,ty:0,pop:0,blink:0,next:2,joy:0,bars:0,heavy:0};
+  let song=null,view=null,unit=2,clock=0,shownMonth=-2,shownBar=-1,shownEnd=false,note='',typing=0,waiting=false,folding=0,folded=0,small={f:1,y:24};
 
   // Large screens get a larger window with a bigger title and graph.
   const roomy=()=>innerWidth>=900&&innerHeight>=840;
   function measure(){
     dialog.classList.toggle('roomy',roomy());
+    dialog.classList.remove('slim');
+    const go=late[3];
+    dialog.classList.toggle('slim',go.scrollWidth>go.clientWidth+1);
     const dpr=devicePixelRatio||1, box=dialog.querySelector('.window').getBoundingClientRect();
     if(!box.width)return;
     const tall=Math.min(box.width/139,(innerHeight-12)*.262/65);
@@ -54,10 +57,6 @@ const Result=(()=>{
     let y=0;
     for(const p of plates){g.drawImage(p,(canvas.width-p.width)>>1,y);y+=p.height+gap;}
   }
-  const progress=()=>{
-    const total=Sound.song.length, once=limit>total?limit:total;
-    return Math.min(1,(Sound.song.time+loops*total)/once);
-  };
   function drawWave(done,live){
     if(!view)return;
     const g=wave.getContext('2d');
@@ -100,27 +99,29 @@ const Result=(()=>{
       g.fillStyle=tone.eyeHex[3];g.fillRect(x,59-tall,4,1);
     }
     if(sheet.width!==w||sheet.height!==h){sheet.width=w;sheet.height=h;}
-    const shut=face.blink>0&&!Stage.calm.matches?Math.sin(face.blink*Math.PI)**.6:0;
-    Face.paint(sheet,{x:w/2,y:24,gap:35,name:song.tone,mood:face.joy>0?Show.joy[song.tone]:'calm',dx:face.dx,dy:face.dy,shut,pop:face.pop,mouth:false});
+    const blink=face.blink>0&&!Stage.calm.matches?Math.sin(face.blink*Math.PI)**.6:0;
+    // Its eyes grow heavy while the song dies away.
+    face.heavy+=((playing?.62*Sound.song.ending:0)-face.heavy)*(1-Math.exp(-dt*4));
+    const shut=Math.max(blink,face.heavy);
+    // On its way back to the machine it gets its mouth back and takes the proportions of the small TV.
+    const home=dialog.classList.contains('home')?Math.min(1,(performance.now()-folded)/430):0;
+    Face.paint(sheet,{x:w/2,y:24+(small.y-24)*home,f:1+(small.f-1)*home,gap:35-12*home,name:song.tone,mood:home?'happy':face.joy>0?Show.joy[song.tone]:'calm',dx:face.dx*(1-home),dy:face.dy*(1-home),shut:home?0:shut,pop:face.pop,mouth:home>.3});
     g.drawImage(sheet,0,0);
   }
   let beatIndex=-1;
   function frame(dt,time){
     if(!dialog.open||!song)return;
     clock=time;
-    const player=Sound.song.player, playing=!player.paused&&!player.ended&&Sound.song.state==='playing';
+    const playing=Sound.song.playing;
     if(playing){
-      if(player.currentTime<lastTime-.6&&player.loop)loops++;
-      lastTime=player.currentTime;
       const {period,first}=song.preview||{period:.5,first:0};
-      const n=Math.floor((player.currentTime-first)/period);
+      const n=Math.floor((Sound.song.time-first)/period);
       if(n!==beatIndex){beatIndex=n;face.pop=(.5+Sound.energy().bass*.6)*Sound.song.level;}
-      if(progress()>=1&&player.loop){Sound.song.pause();}
     }
     drawFace(dt,playing);
     const loading=song.loading||Sound.song.state==='arming';
     if(loading!==waiting){waiting=loading;if(loading)tell('노래를 불러오고 있어요');else if(!playing)rest();}
-    const p=song.silent?0:progress(), bar=Math.floor(p*48);
+    const p=song.silent?0:Sound.song.over?1:Sound.song.progress, bar=Math.floor(p*48);
     const started=p>0&&!song.silent;
     if(bar!==shownBar||playing!==shownEnd){
       shownBar=bar;shownEnd=playing;
@@ -132,7 +133,7 @@ const Result=(()=>{
     }
   }
   function playState(){
-    const playing=!Sound.song.player.paused&&!Sound.song.player.ended;
+    const playing=Sound.song.playing;
     $('#toggle use').setAttribute('href',playing?'#pause':'#play');
     $('#toggle').setAttribute('aria-label',playing?'노래 멈추기':'노래 듣기');
   }
@@ -140,17 +141,17 @@ const Result=(()=>{
     playState();
     if(!dialog.open||!song)return;
     if(type==='ended'){
-      shownMonth=-2;face.joy=2.6;tell('여기까지가 '+song.year+'년이에요');
-      setTimeout(()=>{if(dialog.open&&Sound.song.player.ended)rest();},2600);
+      shownMonth=-2;face.joy=3;tell('여기까지가 '+song.year+'년이에요');
+      Sound.goodnight(Sound.now()+.15);
+      const mine=song;
+      setTimeout(()=>{if(dialog.open&&song===mine&&Sound.song.over)rest();},3000);
     }
-    if(type==='pause'&&!Sound.song.player.ended){shownMonth=-2;rest();}
+    if(type==='pause'&&!Sound.song.over){shownMonth=-2;rest();}
   });
   $('#toggle').onclick=async()=>{
     if(!song||waiting||song.loading)return;
     if(song.silent){api.onRetry?.();return;}
-    const player=Sound.song.player;
-    if(!player.paused&&!player.ended){Sound.song.pause();return;}
-    if(progress()>=1)loops=0;
+    if(Sound.song.playing){Sound.song.pause();return;}
     await Sound.unlock();
     api.onWake?.();
     if(!await Sound.song.resume())tell('노래를 불러오지 못했어요');
@@ -158,20 +159,20 @@ const Result=(()=>{
   wave.onpointerdown=async e=>{
     if(!song||song.silent)return;
     const box=wave.getBoundingClientRect(), m=Math.max(0,Math.min(11,Math.floor((e.clientX-box.left)/box.width*12)));
-    loops=0;
     await Sound.unlock();
     api.onWake?.();
-    const total=Sound.song.length;
-    try{Sound.song.player.currentTime=Math.min(total-.2,m/12*total);}catch{}
-    shownMonth=-2;lastTime=0;
+    Sound.song.seek(m/12);
+    shownMonth=-2;
     Sound.song.resume();
   };
 
   const late=['#who','#fate','#reading','.go','.more'].map(s=>$('#result '+s));
   function reveal(el){el.classList.remove('late');el.classList.add('hit');}
   function show(next,{staged=false,badge='',credit='',message=''}={}){
-    song=next;view=Forecast.read(song);note=message;loops=0;lastTime=0;shownMonth=-2;shownBar=-1;beatIndex=-1;waiting=false;
-    limit=30;face.joy=staged?4:2;face.next=3;face.tx=face.ty=0;
+    song=next;view=Forecast.read(song);note=message;shownMonth=-2;shownBar=-1;beatIndex=-1;waiting=false;
+    clearTimeout(folding);dialog.classList.remove('closing','home','landed');
+    dialog.classList.toggle('arriving',staged);
+    face.joy=staged?4:2;face.next=3;face.tx=face.ty=face.heavy=0;
     const [a,b]=tones[song.tone];
     dialog.style.setProperty('--tone',a);dialog.style.setProperty('--tone2',b);
     $('#songTitle .sr').textContent=song.title;
@@ -214,7 +215,44 @@ const Result=(()=>{
     el.textContent=text;el.style.minHeight='';
   }
   function finish(){for(const el of late)el.classList.remove('late');typing++;if(!song)return;$('#reading').textContent=song.fortune;$('#reading').style.minHeight='';if(!waiting&&Sound.song.state!=='playing')rest();}
-  const api={show,reveal,type,finish,frame,dialog,late:{who:late[0],fate:late[1],go:late[3],more:late[4]},onWake:null,onRetry:null,tell,
+  // ---------- Coming and going ----------
+  const pane=dialog.querySelector('.window'), hero=$('#hero'), at=el=>el.getBoundingClientRect();
+  // Where the face, the cover and the strip around them sit, in screen pixels. The close-up flies there.
+  function head(){
+    const h=at(hero), g=at(gaze), t=at($('#toggle')), cell=g.height/60;
+    return {x:h.left,y:h.top,w:h.width,h:h.height-2,f:cell,fx:g.left+g.width/2,fy:g.top+24*cell,gap:35,cover:{x:t.left+t.width/2,y:t.top+t.height/2,s:t.width}};
+  }
+  const put=values=>{for(const [name,v] of Object.entries(values))pane.style.setProperty('--'+name,v);};
+  function strip(){
+    const w=at(pane), h=at(hero);
+    put({above:h.top-w.top+'px',below:w.bottom-h.bottom+'px',axis:(h.top+h.bottom)/2-w.top+'px'});
+    return h;
+  }
+  // The rest of the window opens out from the strip, where the face has just landed.
+  function land(){strip();dialog.classList.replace('arriving','landed');}
+  function gone(){
+    clearTimeout(folding);
+    dialog.classList.remove('closing','home');
+    if(dialog.open)dialog.close();
+  }
+  // It folds back into the strip, and the face returns to the TV of the machine.
+  // The promise says when it is there. The strip stays until the TV has its own picture and calls gone().
+  function fold({fly=true}={}){
+    if(!dialog.open||dialog.classList.contains('closing'))return null;
+    typing++;folded=performance.now();
+    const hidden=dialog.classList.contains('arriving'), h=strip(), tv=Stage.socket();
+    const home=fly&&!hidden&&!Stage.calm.matches&&h.top>=at(dialog.querySelector('.bar')).bottom-1;
+    if(home){
+      const kx=tv.w/(h.width-2), ky=tv.h/(h.height-2), cell=at(gaze).height/60;
+      put({dx:tv.x+tv.w/2-h.left-h.width/2+'px',dy:tv.y+tv.h/2-h.top-h.height/2+1+'px',kx,ky});
+      small={f:tv.f/(cell*kx),y:(tv.fy-tv.y)/(cell*ky)};
+    }
+    dialog.classList.remove('arriving','landed');
+    dialog.classList.add('closing');dialog.classList.toggle('home',home);
+    folding=setTimeout(gone,hidden?0:home?1600:270);
+    return home?new Promise(resolve=>setTimeout(resolve,450)):null;
+  }
+  const api={show,head,land,fold,gone,reveal,type,finish,frame,dialog,late:{who:late[0],fate:late[1],go:late[3],more:late[4]},onWake:null,onRetry:null,tell,
     get song(){return song;},colors:tones};
   return api;
 })();

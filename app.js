@@ -63,18 +63,18 @@
     jingles.set(key,url);
     return url;
   }
-  const player=Sound.song.player;
   let casting=0;
   // Runs inside the tap, so the same element may start again later without one.
   async function cast(song){
     const mine=++casting;
+    Sound.song.drop(.6);
     song.loading=true;
     try{return await load(song,mine);}
     finally{if(mine===casting)song.loading=false;}
   }
   async function load(song,mine){
     song.own=linked.has(song.id);song.silent=false;song.fallback=false;
-    player.loop=false;
+    Sound.song.player.loop=false;
     if(song.own){
       if(await Sound.song.arm(linked.url(song.id),-4))return true;
       if(mine!==casting)return false;
@@ -91,7 +91,7 @@
       if(mine!==casting)return false;
     }
     song.fallback=true;
-    player.loop=true;
+    Sound.song.player.loop=true;
     const ok=await Sound.song.arm(jingle(song.key),-6);
     if(mine===casting)song.silent=!ok;
     return ok;
@@ -144,12 +144,12 @@
     video.append(frame);
   }
   // Leaving for another player, or starting the embedded one, stops the clip.
-  for(const link of document.querySelectorAll('#youtube,#apple,#melon'))link.addEventListener('click',()=>Sound.song.pause());
+  for(const link of document.querySelectorAll('#youtube,#apple,#melon'))link.addEventListener('click',()=>Sound.song.pause(.7));
   addEventListener('blur',()=>{if(document.activeElement?.tagName==='IFRAME')Sound.song.pause();});
 
   // ---------- Drawing ----------
   let current=null,loading=true,filesReady,settled;
-  const idle=()=>Show.phase==='idle'&&!$('dialog[open]');
+  const opened=()=>$('dialog[open]:not(.closing)'), idle=()=>Show.phase==='idle'&&!opened();
   async function draw({hidden=null,via='button'}={}){
     if(!idle())return;
     Sound.unlock();
@@ -208,24 +208,26 @@
     $('#credit').textContent=creditOf(song);$('#credit').hidden=!creditOf(song);
     if(ok)Sound.song.cue(3.5);else Result.tell('노래를 불러오지 못했어요');
   };
-  function leave(){
+  function leave({fade=1.8,home=null}={}){
     casting++;
-    Sound.song.drop();
+    Sound.song.drop(fade);
     $('#video').replaceChildren();
     updateCollection();
-    Show.rest();
+    Show.rest({home});
   }
+  // Closing lets the song and the lights die away together. The next draw is in more of a hurry.
+  function shut({fade,fly=true}={}){
+    if(!Result.dialog.open||Result.dialog.classList.contains('closing'))return;
+    leave({fade,home:Result.fold({fly})});
+  }
+  Result.dialog.addEventListener('cancel',e=>{e.preventDefault();shut();});
   Result.dialog.addEventListener('close',()=>{
-    if(Show.phase!=='answer'&&Show.phase!=='result')return;   // Already left, or drawing again.
-    leave();$('#spin').focus({preventScroll:true});
+    if(Show.phase==='answer'||Show.phase==='result')leave();
+    if(Show.phase==='idle')$('#spin').focus({preventScroll:true});
   });
   Result.dialog.addEventListener('pointerdown',()=>Show.press());
-  $('#again').onclick=()=>{
-    Result.dialog.close();
-    // The close event comes later, but the next draw has to start inside this tap.
-    leave();
-    draw({via:'button'});
-  };
+  // The next draw has to start inside this tap, while the window is still fading.
+  $('#again').onclick=()=>{shut({fade:.8,fly:false});draw({via:'button'});};
   $('#spin').onclick=()=>draw();
   $('#poke').onclick=()=>Show.poke();
 
@@ -251,12 +253,15 @@
   document.addEventListener('keydown',e=>{
     if((e.code!=='Space'&&e.code!=='Enter')||e.altKey||e.ctrlKey||e.metaKey)return;
     if(Show.phase==='answer'){e.preventDefault();Show.press();return;}
-    if($('dialog[open]')||Show.phase==='off'||Show.phase==='boot')return;
+    if(opened()||Show.phase==='off'||Show.phase==='boot')return;
     if(Show.phase!=='idle'){e.preventDefault();if(!e.repeat)Show.press();return;}
     if(e.target.closest('button,a,input,select'))return;
     e.preventDefault();
     if(!e.repeat)draw();
   });
+  // The ring around the chosen button is for people who use the keyboard.
+  addEventListener('keydown',()=>document.documentElement.classList.add('keys'),true);
+  addEventListener('pointerdown',()=>document.documentElement.classList.remove('keys'),true);
   addEventListener('pointermove',e=>Stage.point(e.clientX,e.clientY),{passive:true});
   addEventListener('pointerdown',e=>Stage.point(e.clientX,e.clientY),{passive:true});
 
@@ -269,18 +274,29 @@
     if(info.textContent)info.scrollIntoView({block:'nearest'});
   };
 
+  // How much moves follows the device, until the visitor chooses here.
+  {
+    const less=$('#less'), chosen=get('calm',null);
+    if(typeof chosen==='boolean')Stage.calm.choose(chosen);
+    less.checked=Stage.calm.matches;
+    less.onchange=()=>{Stage.calm.choose(less.checked);set('calm',less.checked);};
+  }
+
   // ---------- Dialogs ----------
   const show=dialog=>{if(!dialog.open)dialog.showModal();};
   for(const dialog of document.querySelectorAll('dialog')){
-    dialog.querySelector('.close').onclick=()=>dialog.close();
-    dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+    const close=dialog===Result.dialog?()=>shut():()=>dialog.close();
+    dialog.querySelector('.close').onclick=close;
+    dialog.addEventListener('click',e=>{if(e.target===dialog)close();});
   }
   for(const mark of document.querySelectorAll('.mark'))Face.badge(mark);
   {
-    const icon=document.createElement('canvas');icon.width=icon.height=40;
-    const g=icon.getContext('2d');
+    // Kept out of the graphics chip, so reading the icon back does not hold up the page.
+    const plain={willReadFrequently:true}, icon=document.createElement('canvas'), small=document.createElement('canvas');
+    icon.width=icon.height=40;
+    const g=icon.getContext('2d',plain);small.getContext('2d',plain);
     g.imageSmoothingEnabled=false;
-    g.drawImage(Face.badge(document.createElement('canvas')),0,4,40,32);
+    g.drawImage(Face.badge(small),0,4,40,32);
     $('link[rel=icon]').href=icon.toDataURL();
   }
   function badge(key){
@@ -353,7 +369,7 @@
   function quiet(){
     if(!playing)return;
     playing=null;casting++;
-    Sound.song.drop();
+    Sound.song.drop(.6);
     if(playingRow){
       playingRow.classList.remove('on');
       playingRow.querySelector('.legal')?.remove();

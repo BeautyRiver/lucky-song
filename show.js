@@ -1,5 +1,7 @@
 /* The director. One draw is a short film: reels, fortune, lights out, then the real song growing out of the quiet.
-   Every phase can be hurried with a tap, and nothing here decides which song was drawn. */
+   No picture simply stops. It moves into a frame of the next one, or fades over it.
+   The reels stop by themselves. Everything after them can be hurried with a tap.
+   Nothing here decides which song was drawn. */
 const Show=(()=>{
   const $=selector=>document.querySelector(selector);
   const {themes,special}=Fortunes;
@@ -18,7 +20,7 @@ const Show=(()=>{
   const jolt=ms=>{try{if(Sound.enabled)navigator.vibrate?.(ms);}catch{}};
   const tell=text=>{$('#live').textContent=text;};
   const label=text=>{$('#spin span').textContent=text;};
-  let phase='off',tapAt=0,onTap=null,early=0,draws=0,lastTrick='',scene=0;
+  let phase='off',draws=0,lastTrick='',scene=0,glow=1;
 
   // Each phase starts unhurried. A tap finishes what is waiting in the current one only.
   function enter(name){Stage.hurry(false);phase=name;}
@@ -26,7 +28,7 @@ const Show=(()=>{
   const both=(...jobs)=>Promise.all(jobs);
 
   // ---------- Power-on ident ----------
-  function pose(o){Object.assign(big,{on:true,f:1,y:0,light:1,mood:'calm',shut:0,open:0,sing:false,dx:0,dy:0,pop:0,tone:'fear',levels:null,grid:0,card:0,wipe:0,rays:0,bars:0,mark:0,shine:0},o);}
+  function pose(o){Object.assign(big,{on:true,f:1,y:0,light:1,mood:'calm',shut:0,open:0,sing:false,dx:0,dy:0,pop:0,tone:'fear',levels:null,grid:0,card:0,rays:0,bars:0,mark:0,shine:0,goal:null,leave:0},o);}
   async function boot(){
     enter('boot');
     $('#catch').hidden=false;$('#catch').setAttribute('aria-label','건너뛰기');
@@ -52,14 +54,13 @@ const Show=(()=>{
     tween(big,{dx:0,open:.55},110);await wait(300);
     clearTimeout(crack);
     enter('handover');
-    // The picture tears, and the same face is now inside the machine.
-    s.tear=1.2;s.static=.8;Sound.crackle(Sound.now(),.16,.24);
-    await wait(110);
-    Object.assign(big,{on:false,mark:0});
-    Object.assign(s,{dark:0,tube:1,snow:.8,wall:0,lampMode:'idle',title:0});
-    Object.assign(face,{shut:0,say:0,sing:false,follow:true,pop:1});
-    Stage.feel('calm');Stage.feel('happy',620);
-    tween(s,{static:0,snow:0},300);
+    // The picture shrinks until the same face looks out of the machine's own TV.
+    Object.assign(s,{dark:0,tube:1,lit:1,snow:0,static:0,wall:0,lampMode:'idle',title:0});
+    Object.assign(face,{shut:0,say:0,sing:false,follow:true});
+    Stage.feel('calm');Stage.feel('happy',1100);
+    Sound.swoop(.5);
+    await Stage.settle(Stage.socket(),560);
+    face.pop=1;Sound.pop();
     await tween(s,{title:1},380,'back');
     root.remove('off');
     $('#catch').hidden=true;
@@ -69,37 +70,50 @@ const Show=(()=>{
 
   // ---------- Resting machine ----------
   let poked=0,pokeTimer=0;
-  function rest({instant=false}={}){
-    scene++;
+  const plain=()=>{s.tone=s.room=s.wallTone='fear';};
+  // home: a promise while the folded window is still on its way to the TV. The colour of the year stays until then.
+  async function rest({home=null}={}){
+    const mine=++scene;
     enter('idle');
     root.remove('busy','reveal','shown');
     $('#catch').hidden=true;
-    onTap=null;
     Stage.say('');
-    Object.assign(big,{on:false,levels:null,mark:0});
+    if(big.on)Stage.dissolve(500);
+    Object.assign(big,{on:false,goal:null,levels:null,mark:0});
     Stage.beat=null;Stage.onBeat=null;
-    Object.assign(s,{win:0,rays:0,beacon:0,lampMode:'idle',latched:0,press:0,static:0,beam:0,blackout:0});
-    Object.assign(face,{follow:true,sing:false,say:0});
+    Object.assign(s,{beacon:0,press:0,static:0,beam:0,blackout:0});
+    Object.assign(face,{follow:true,sing:false,say:0,shut:0});
     Stage.feel('calm');
-    const t=instant?0:300;
-    if(s.tone!=='fear'){s.tear=.7;Sound.relay();}
-    s.tone=s.room=s.wallTone='fear';
-    tween(s,{dark:0,dim:0,tube:1,wall:0,title:1,snow:0},t);
-    tween(face,{shut:0},t);
     label(draws?'다시 뽑기':'올해의 곡 뽑기');
+    if(home){
+      Stage.feel('happy',1500);
+      tween(s,{dim:0},380);
+      await home;
+      if(mine===scene){
+        // The TV shows the face first. Only then the window lets go of it, so there is no dark moment in between.
+        s.lit=1;
+        await wait(1);await wait(1);
+      }
+      Result.gone();
+    }
+    if(mine!==scene)return;
+    if(s.tone!=='fear'||s.dark||s.dim||s.wall)Stage.dissolve(900);
+    s.tone=s.room='fear';
+    Object.assign(s,{win:0,lampMode:'idle',latched:0,rays:0,dark:0,dim:0,tube:1,lit:1,wall:0,title:1,snow:0});
   }
   // The room behind the window when an earlier song is opened from the list.
   function stand(song){
     scene++;
-    enter('result');
+    enter('result');glow=1;
     const tone=tones[song.key];
     clearTimeout(pokeTimer);
     root.add('shown');
     Stage.say('');
+    Stage.dissolve(500);
     Stage.setReels([song.key,song.key,song.key]);
-    Object.assign(big,{on:false,levels:null});
+    Object.assign(big,{on:false,goal:null,levels:null});
     Stage.beat=null;
-    Object.assign(s,{rays:.7,title:0,dark:.42,dim:.35,tube:1,wall:1.6,win:1,lampMode:'win',tone,room:tone,wallTone:tone});
+    Object.assign(s,{rays:.7,title:0,dark:.42,dim:.35,tube:1,lit:Stage.calm.matches?1:0,wall:1.6,win:1,lampMode:'win',tone,room:tone,wallTone:tone});
     Object.assign(face,{shut:0,follow:true,sing:true});
     Stage.feel(joy[tone]);
   }
@@ -120,16 +134,12 @@ const Show=(()=>{
 
   // ---------- Reels ----------
   const reelLook=i=>Stage.lookAt((i-1)*.9,1);
-  function waitForStop(limit){
-    // Resolves on a tap, or by itself if nobody stops the reel.
-    // Taps that came while the last reel was still braking count for the next ones.
-    if(early){early--;return wait(90);}
-    return new Promise(resolve=>{
-      let done=false;
-      const go=()=>{if(done)return;done=true;onTap=null;resolve();};
-      onTap=go;
-      wait(limit).then(go);
-    });
+  // Waits until it is time to brake, so that the reel comes to rest exactly on a beat of the drums.
+  // after: seconds until the reel may stop at the earliest. slow: how long it brakes.
+  async function brake(after,slow){
+    const land=Sound.groove.next(after,1);
+    await wait(Math.max(0,land-Sound.now()-slow)*1000);
+    return Math.min(slow+.2,Math.max(.22,land-Sound.now()));
   }
   function lockIn(i,tone,{strong=false}={}){
     Sound.lock(i);
@@ -140,9 +150,10 @@ const Show=(()=>{
     if(strong){face.sing=false;Stage.feel(joy[tone]);}
     else Stage.feel(i?'wow':'happy',i?0:620);
     jolt(strong?[24,30,60]:18);
-    if(i===0&&s.tone!==tone){
+    if(i===0){
       // The first symbol already gives the colour of the year away.
-      s.tone=tone;s.wallTone=tone==='gold'?'gold':tone;s.room=tone;s.tear=.55;
+      if(s.tone!==tone){Stage.dissolve(220);s.tear=.55;}
+      s.tone=s.wallTone=s.room=tone;
     }
     // Every stop wakes more of the sets on the wall. Wide screens have more of them.
     s.wall=(Stage.view.W>300?[.52,.95,1.6]:[.36,.72,1.4])[i];
@@ -154,42 +165,27 @@ const Show=(()=>{
     const list=draws?options:options.filter(k=>k==='crawl'||k==='rewind');
     return lastTrick=list[Math.floor(Math.random()*list.length)];
   }
-  function stopTime(){
-    const land=Sound.groove.next(.24,2);
-    return Math.min(.75,Math.max(.22,land-Sound.now()));
-  }
+  // Three reels, left to right, all by themselves. The third one takes its time.
   async function reels(shown,tone,name){
-    const ink=faces[tone];
-    label('멈춰!');
-    $('#catch').hidden=false;
-    $('#catch').setAttribute('aria-label','첫 번째 릴 멈추기');
-    $('#catch').focus({preventScroll:true});
-    Stage.say(draws?again():'눌러서 멈춰요!',{face:'cream',scale:2});
-    reelLook(0);early=0;
-    await waitForStop(5200);
-    s.press=1;tween(s,{press:0},120);
-    await Stage.halt(0,shown,{seconds:stopTime()});
+    const ink=faces[tone], pace=draws?.7:1;
+    label('두구두구');
+    Stage.say(draws?again():'올해의 운세는…',{face:'cream',scale:2});
+    reelLook(0);
+    await Stage.halt(0,shown,{seconds:await brake(1.7*pace,.62)});
     lockIn(0,tone);Sound.groove.level(1);
     Stage.say(name+'?',{face:ink,scale:3});tell('첫 번째 릴, '+name);
 
-    $('#catch').setAttribute('aria-label','두 번째 릴 멈추기');
     reelLook(1);
-    await waitForStop(4200);
-    s.press=1;tween(s,{press:0},120);
-    await Stage.halt(1,shown,{seconds:stopTime()});
+    await Stage.halt(1,shown,{seconds:await brake(1.3*pace,.62)});
     lockIn(1,tone);Sound.groove.level(2);
     Stage.say('하나 남았다!',{face:ink,scale:2,shake:1});tell('두 번째 릴도 '+name);
     s.beacon=1;
 
-    $('#catch').setAttribute('aria-label','마지막 릴 멈추기');
     reelLook(2);
     Sound.groove.level(3);
-    await waitForStop(4600);
-    s.press=1;tween(s,{press:0},120);
+    await wait(1500*pace);
     label('…');
-    $('#catch').setAttribute('aria-label','마지막 릴이 멈추고 있어요');
     await last(shown,tone,pickTrick());
-    $('#catch').setAttribute('aria-label','건너뛰기');
     lockIn(2,tone,{strong:true});
     Sound.groove.stop();
   }
@@ -197,28 +193,27 @@ const Show=(()=>{
   async function last(shown,tone,trick){
     if(trick==='snap'){
       Stage.say('');Stage.feel('o');
-      await Stage.halt(2,shown,{seconds:stopTime()});
+      await Stage.halt(2,shown,{seconds:await brake(1,.95)});
       return;
     }
     if(trick==='dark'){
-      Sound.groove.stop();Sound.powerdown();
+      Sound.groove.stop();Sound.dim();
       Stage.say('');
       s.beacon=0;s.lampMode='hold';s.wall=0;
       face.sing=false;face.say=0;
-      tween(s,{dark:1},150);tween(s,{tube:0},120,'in');
-      const reel=Stage.halt(2,shown,{mode:'dark',seconds:1.5});
-      await wait(600);
-      Sound.heart();
-      // The picture is back before the lights are, and it does not like the dark.
-      Stage.feel('worry');Sound.peep('worry');
-      tween(s,{tube:1},220);
-      await wait(540);
+      // The lights sink, and the TV does not like the dark.
+      Stage.feel('worry');
+      tween(s,{dark:1},520,'both');tween(s,{lit:.34},620,'both');
+      const reel=Stage.halt(2,shown,{mode:'dark',seconds:1.9});
+      await wait(700);
+      Sound.heart();Sound.peep('worry');
+      await wait(640);
       Sound.heart();
       await reel;
       Sound.relay();
       s.lampMode='chase';s.beacon=1;
-      Stage.flash(.5);
-      tween(s,{dark:0},60);
+      Stage.flash(.4);
+      tween(s,{dark:0,lit:1},140);
       return;
     }
     const near=()=>{
@@ -252,6 +247,8 @@ const Show=(()=>{
   // ---------- The fortune ----------
   async function fate(song,{hidden,normal}){
     enter('fate');
+    $('#catch').hidden=false;$('#catch').setAttribute('aria-label','건너뛰기');
+    $('#catch').focus({preventScroll:true});
     const name=themes[song.key][0], tone=tones[song.key], genre=tone==='all'?'cozy':tone==='gold'?'fear':tone;
     label('당첨!');
     if(hidden){
@@ -298,20 +295,20 @@ const Show=(()=>{
     enter('hush');
     root.add('reveal');
     s.win=0;s.beacon=0;s.lampMode='off';
-    tween(s,{rays:0},260);Stage.clear();
-    Sound.relay();
+    tween(s,{rays:0},420);Stage.clear();
+    Sound.dim();
     Stage.say(['그럼,',short?'이번 곡은…':'올해의 곡은…'],{face:'cream',scale:2});
     s.wall=0;
     Stage.feel('calm');face.say=0;Stage.lookAt(0,0);
-    tween(s,{dark:1},420,'both');
-    await wait(short?420:860);
+    tween(s,{dark:1},620,'both');
+    await wait(short?460:860);
     // One breath in before it sings
     Stage.feel('o');face.say=.95;face.pop=.8;Sound.breath();
     await wait(short?360:470);
-    Stage.say('');
-    tween(s,{tube:0},130,'in');
-    Sound.relay();
-    await wait(short?240:520);   // Nothing at all. The song grows out of this.
+    // It closes its eyes and turns its own light down. The song grows out of this quiet.
+    Stage.say('');face.say=0;Stage.feel('sleep');
+    await tween(s,{lit:.1},short?420:640,'both');
+    await wait(short?60:200);
     // On a slow line the dark lasts longer, and only a heart is heard.
     let set=!ready;
     ready?.then(()=>{set=true;});
@@ -342,6 +339,7 @@ const Show=(()=>{
     enter('drop');
     const {W}=Stage.view, at=Stage.closeUp();
     const rise=short?4.5:6;
+    Stage.dissolve(620);
     pose({tone,light:.05,f:.82,mood:'sleep',sing:true,
       levels:song.art?Stage.levelsFrom(song.art):Stage.levelsFromSymbol(song.key,tone)});
     const started=Sound.song.cue(rise);
@@ -384,26 +382,31 @@ const Show=(()=>{
     clearTimeout(quiz);
     Stage.say('');
     big.grid=4;
-    Sound.riser(.32,.45);
-    await tween(big,{wipe:1},360,'in');
     Stage.onBeat=null;
     return clock;
   }
 
   // ---------- The answer window ----------
   async function answer(song,tone,clock,details){
-    enter('answer');
+    enter('answer');glow=1;
     const mine=scene, left=()=>mine!==scene;
     root.add('shown');root.remove('busy');
     s.blackout=0;
     Stage.beat=()=>clock.phase();
-    Object.assign(s,{rays:.7,dark:.42,tube:1,wall:1.6,win:1,lampMode:'win',tone,room:tone,wallTone:tone,title:0,dim:.35});
+    // The singer is in one place at a time: the TV stays dark until the window closes.
+    Object.assign(s,{rays:.7,dark:.42,tube:1,lit:Stage.calm.matches?1:0,wall:1.6,win:1,lampMode:'win',tone,room:tone,wallTone:tone,title:0,dim:.35});
     Object.assign(face,{shut:0,follow:true,sing:true});
     Stage.feel(joy[tone]);
-    Stage.flash(.45,'#fff6dc');
-    Sound.stamp(.4);jolt(40);
+    // The singer moves into the head of the answer window and lands there on the next beat.
+    const ride=clock.period<.42?clock.period*2:clock.period;
     Result.show(song,{...details,staged:true});
-    big.on=false;big.levels=null;
+    Sound.riser(ride*.92,.36);
+    await Stage.settle(Result.head(),ride*1000);
+    if(left())return;
+    big.levels=null;
+    Result.land();
+    Sound.stamp(.4);jolt(40);
+    Stage.burst({x:Stage.view.W/2,y:Stage.view.H*.3,count:24,tone,kinds:confetti[tone],power:.9});
     Result.reveal(Result.late.who);
     tell('');
     const next=clock.time();
@@ -423,6 +426,10 @@ const Show=(()=>{
   async function run(song,{preview=false,details={},short=false,via='button'}={}){
     if(phase!=='idle')return false;
     enter('reels');
+    scene++;
+    if(s.tone!=='fear'||s.dark||s.dim)Stage.dissolve(360);
+    plain();
+    Object.assign(s,{dark:0,dim:0,tube:1,lit:1,wall:0,rays:0,snow:0});
     const hidden=special(song.key);
     const usual=Object.keys(themes).filter(k=>!special(k));
     const shown=hidden?usual[Math.floor(Math.random()*usual.length)]:song.key;
@@ -445,7 +452,7 @@ const Show=(()=>{
       ...(hidden?[[themes[song.key][0],{scale:3,face:faces[end]}],['HIDDEN',{scale:2,face:'cream'}]]:[])]);
     Sound.groove.start(song.preview?song.preview.period:.5);
     Stage.beat=()=>Sound.groove.on?Sound.groove.phase:null;
-    tell('릴이 돌고 있어요. 화면을 누르거나 스페이스바로 멈추세요');
+    tell('릴이 돌고 있어요');
     label('');
     await wait(560);
     await reels(shown,tone,name);
@@ -461,12 +468,6 @@ const Show=(()=>{
     await answer(song,tones[song.key],clock,details);
     return true;
   }
-  function tap(){
-    const now=performance.now();
-    if(now-tapAt<90)return;
-    tapAt=now;
-    if(onTap)onTap();else early=Math.min(2,early+1);
-  }
   Stage.onTick=(i,stopping)=>{
     // Only the leftmost moving reel is heard.
     const first=Stage.reels.findIndex(r=>r.path);
@@ -476,15 +477,23 @@ const Show=(()=>{
     Stage.onBeat?.();Result.frame(dt,clock);
     // It trembles while everything hangs on the last reel.
     if(phase==='reels'&&s.latched===8)face.shiver=Math.max(face.shiver,.75);
+    // Behind the answer the room follows the song. Set by set, the wall goes dark as the year runs out.
+    if(phase==='result'){
+      const song=Sound.song, want=song.over?0:song.playing?1-song.ending*.9:song.state==='playing'?.55:1;
+      glow+=(want-glow)*(1-Math.exp(-dt*(want>glow?5:2.2)));
+      s.rays=.7*glow;s.wall=.42+1.18*glow;s.dark=.6-.18*glow;
+      face.sing=song.playing;
+    }
   };
   // A tap during the drop hurries the reveal along too.
+  let tapped=0;
   const tapper=()=>{if(['boot','fate','hush','drop','answer'].includes(phase))Stage.hurry(true);};
-  $('#catch').addEventListener('pointerdown',e=>{e.preventDefault();if(phase==='reels')tap();else tapper();});
+  $('#catch').addEventListener('pointerdown',e=>{e.preventDefault();tapped=performance.now();tapper();});
   // Clicks without a pointer come from screen readers. A key press has already been handled in app.js.
-  $('#catch').addEventListener('click',e=>{if(e.detail===0&&performance.now()-tapAt>400){if(phase==='reels')tap();else tapper();}});
+  $('#catch').addEventListener('click',e=>{if(e.detail===0&&performance.now()-tapped>400)tapper();});
   return {
     boot,rest,run,stand,poke,tones,faces,joy,
-    press(){if(phase==='reels')tap();else tapper();},
+    press(){tapped=performance.now();tapper();},
     get phase(){return phase;},
     get draws(){return draws;},set draws(v){draws=v;}
   };

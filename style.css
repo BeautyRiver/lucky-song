@@ -19,7 +19,8 @@ button,a,input,select{font:inherit;color:inherit;-webkit-tap-highlight-color:tra
 button,a{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-decoration:none;touch-action:manipulation}
 button{padding:0;border:0;background:none}
 button:disabled{cursor:default}
-:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+:focus-visible{outline:0}
+.keys :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 canvas,img{display:block;image-rendering:pixelated}
 #cover{image-rendering:auto}
 svg{width:20px;height:20px;fill:currentColor;flex:none;shape-rendering:crispEdges;pointer-events:none}
@@ -73,7 +74,7 @@ b,h2,h3{font-weight:700}
 .line:active{background:#3a0b15}
 .line:disabled,.gold:disabled{opacity:.45;filter:none}
 
-#gate{position:fixed;inset:0;z-index:6;display:grid;place-items:center;padding:16px}
+#gate{position:fixed;inset:0;z-index:6;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:16px}
 #gate .window{width:min(340px,100%)}
 #gate .bar{height:36px}
 .bed{overflow:hidden;display:grid;justify-content:center;border-bottom:2px solid var(--red);background:var(--well)}
@@ -90,7 +91,7 @@ dialog::backdrop{background:#050206b8}
 dialog .window{width:min(460px,100vw - 16px);max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);height:min(720px,100vh - 16px);height:min(720px,100dvh - 16px)}
 dialog .window.small{height:auto}
 dialog[open] .window{animation:boot .2s steps(5)}
-@keyframes boot{0%{transform:scale(1,.02);filter:brightness(4)}}
+@keyframes boot{0%{transform:var(--squeeze,scale(1,.02));filter:var(--glare,brightness(4));opacity:var(--faint,1)}}
 .scroll{overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-color:var(--red) transparent;scrollbar-width:thin}
 .pad{padding:16px;display:grid;gap:12px;align-content:start}
 .hint{font:400 var(--small)/1.6 Galmuri;color:var(--soft)}
@@ -98,6 +99,21 @@ dialog[open] .window{animation:boot .2s steps(5)}
 
 /* Result */
 #result::backdrop{background:none}
+/* The close-up lands in the strip with the face, and the window opens out from there. Closing goes the same way back. */
+#result.arriving .window{opacity:0;animation:none}
+#result.landed .window{animation:spread .34s cubic-bezier(.2,.75,.25,1)}
+#result.closing{pointer-events:none}
+#result.closing .window{animation:vanish .27s ease-in forwards}
+#result.home .window{transform-origin:50% var(--axis);animation:home .45s linear forwards}
+#result.home #toggle,#result.home #badge{opacity:0;transition:opacity .16s .1s}
+@keyframes spread{0%{clip-path:inset(var(--above) 2px var(--below) 2px)}100%{clip-path:inset(-80px)}}
+@keyframes home{
+  0%{clip-path:inset(-80px);animation-timing-function:cubic-bezier(.5,0,.6,1)}
+  42%{clip-path:inset(var(--above) 2px var(--below) 2px);transform:none;animation-timing-function:cubic-bezier(.5,0,.3,1)}
+  100%{clip-path:inset(var(--above) 2px var(--below) 2px);transform:translate(var(--dx),var(--dy)) scale(var(--kx),var(--ky))}
+}
+@keyframes appear{0%{opacity:0}}
+@keyframes vanish{100%{opacity:0}}
 #result .window{width:min(420px,100vw - 12px);height:auto;max-height:calc(100vh - 12px);max-height:calc(100dvh - 12px)}
 #result.roomy{--act:700 var(--large)/1.1 Galmuri}
 #result.roomy .window{width:520px}
@@ -130,12 +146,22 @@ dialog[open] .window{animation:boot .2s steps(5)}
 .more{display:flex;justify-content:space-between;flex:none;margin:2px -6px 0}
 .more>*{min-height:44px;padding:0 8px;color:var(--soft);font:400 var(--small)/1 Galmuri}
 .more>*:hover{color:var(--cream)}
+/* Narrow phones: thinner letters, and one button per row when even those do not fit side by side. */
+#result.slim .go{--act:400 var(--body)/1.1 Galmuri14}
+#result.slim .go>*{padding:0 2px}
+@media (max-width:319px){
+  .go{grid-template-columns:minmax(0,1fr)}
+  .more>*{padding:0 3px;white-space:nowrap}
+  #gate .boxes i:not(:last-child){display:none}
+}
 #again{color:var(--gold)}
 #credit,#saveInfo{text-align:center;font:400 var(--small)/1.4 Galmuri;color:#8f7268;flex:none}
 #saveInfo:not(:empty){color:var(--gold);padding-top:4px}
 /* While the song is being revealed, each line waits for its beat. */
 #result .late{opacity:0}
 #result .hit{animation:stamp .22s steps(4)}
+/* The buttons only fade in: scaling them made phones stutter while the song plays. */
+#result .go.hit,#result .more.hit{animation:appear .3s}
 @keyframes stamp{0%{transform:translateY(-6px) scale(1.12);filter:brightness(2.4)}}
 
 /* The card, where it cannot be saved as a file */
@@ -195,7 +221,7 @@ dialog[open] .window{animation:boot .2s steps(5)}
 @media (hover:none){#filedrop .mouse{display:none}}
 .fileButtons{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
 #fileHint:empty,#listReport:empty,#videoStatus:empty{display:none}
-#poolSetting{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+#poolSetting,.tick{-webkit-tap-highlight-color:transparent;display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
 #saveTheme{justify-self:center;min-height:44px;color:var(--soft);font:400 var(--small)/1 Galmuri;text-decoration:underline;text-underline-offset:4px}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--gold);margin:0}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--gold)}
@@ -211,7 +237,12 @@ details[open] summary:before{content:'-'}
   #who{padding-top:7px}
   #fate,#year{padding-top:8px}
 }
-@media (prefers-reduced-motion:reduce){
-  dialog[open] .window,#gate.leaving .window,#result .hit{animation-duration:.01s}
-  #play,#menu,#corner{transition:none}
-}
+/* Less movement: pictures and windows fade instead of flying. */
+/* The keyframes keep their name, so an open window does not start again when the switch in the guide is used. */
+.calm{--squeeze:none;--glare:none;--faint:0}
+.calm dialog[open] .window{animation:boot .28s}
+.calm #result .hit{animation:appear .28s}
+.calm #result.arriving .window{animation:none}
+.calm #result.landed .window{animation:appear .6s}
+.calm #result.closing .window,.calm #gate.leaving .window{animation:vanish .24s forwards}
+

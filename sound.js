@@ -1,5 +1,5 @@
 /* Machine sounds are synthesised here. The three bell notes are the channel's own motif (C#, G#, C#).
-   The song itself runs through one <audio> element so phones keep it unlocked after the first tap. */
+   Songs run through two <audio> elements, so one can fade away while the next one is already starting. */
 const Sound=(()=>{
   const motif=[0,7,12].map(n=>277.18263*2**(n/12));
   let ctx=null,master,fx,music,analyser,noise,enabled=true;
@@ -21,7 +21,7 @@ const Sound=(()=>{
     master.connect(trimIn).connect(soft).connect(ctx.destination);
     // Only the machine's own noises are limited. The song keeps its own dynamics.
     fx=ctx.createGain();fx.gain.value=.62;fx.connect(limiter).connect(master);
-    music=ctx.createGain();music.gain.value=0;
+    music=ctx.createGain();   // Both decks meet here.
     analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.smoothingTimeConstant=.5;
     analyser.minDecibels=-82;analyser.maxDecibels=-14;
     music.connect(analyser).connect(master);
@@ -33,6 +33,7 @@ const Sound=(()=>{
     return ctx;
   }
   function unlock(){
+    prime();
     if(!ctx&&!build())return Promise.resolve(false);
     if(ctx.state!=='running')return ctx.resume().then(()=>true,()=>false);
     return Promise.resolve(true);
@@ -118,51 +119,90 @@ const Sound=(()=>{
   setInterval(pump,30);
 
   // ---- The song. ----
-  const player=new Audio();
-  player.crossOrigin='anonymous';player.preload='auto';
-  player.setAttribute('playsinline','');
-  let wired=false,token=0,state='empty',trim=1,wanted=false,swell=.02,stopping=0;
+  const decks=[0,1].map(()=>{
+    const player=new Audio();
+    player.crossOrigin='anonymous';player.preload='auto';
+    player.setAttribute('playsinline','');
+    return {player,gain:null,trim:1,ramp:{a:0,b:0,t0:0,t1:0,bend:1},fading:0,stopping:0,
+      loops:0,last:0,tail:0,ending:false,over:false,leaving:false};
+  });
+  let deck=decks[0],token=0,state='empty',wanted=false,swell=.02,primed=false;
   const listeners=new Set();
   const report=type=>{for(const f of listeners)f(type);};
-  for(const type of ['play','pause','ended','error','playing'])player.addEventListener(type,()=>{
-    if(state!=='arming')report(type);
+  for(const d of decks)for(const type of ['play','pause','ended','error','playing'])d.player.addEventListener(type,()=>{
+    if(d!==deck||state==='arming')return;
+    if(type==='ended')d.over=true;
+    report(type);
   });
-  function wire(){
-    if(wired||!ctx)return;
-    try{ctx.createMediaElementSource(player).connect(music);wired=true;}catch{}
+  // iPhones let an element start later on its own only if it was touched inside a tap.
+  function prime(){
+    if(primed)return;
+    primed=true;
+    for(const d of decks)if(!d.player.hasAttribute('src'))d.player.load();
   }
-  // Volume of the song. Every change starts from wherever the last one has got to.
-  // A bend of about 1.5 makes a rise sound even to the ear.
-  let ramp={a:0,b:0,t0:0,t1:0,bend:1},fading=0;
-  const levelAt=t=>{
-    const {a,b,t0,t1,bend}=ramp, u=t1>t0?Math.max(0,Math.min(1,(t-t0)/(t1-t0))):1;
-    return a+(b-a)*u**bend;
+  function wire(){
+    if(!ctx)return;
+    for(const d of decks)if(!d.gain)try{
+      const g=ctx.createGain();g.gain.value=0;
+      ctx.createMediaElementSource(d.player).connect(g).connect(music);
+      d.gain=g;
+    }catch{}
+  }
+  // Volume of a deck. Every change starts from wherever the last one has got to.
+  // A bend of about 1.5 makes a rise sound even to the ear, and lets a fall die away instead of dropping.
+  const levelAt=(t,d=deck)=>{
+    const {a,b,t0,t1,bend}=d.ramp, u=t1>t0?Math.max(0,Math.min(1,(t-t0)/(t1-t0))):1;
+    return b<a?b+(a-b)*(1-u)**bend:a+(b-a)*u**bend;
   };
-  function loud(v,seconds=.03,{from=null,bend=1}={}){
+  function loud(v,seconds=.03,{from=null,bend=1,on=deck}={}){
     const t=now();
-    ramp={a:from===null?levelAt(t):from*trim,b:v*trim,t0:t,t1:t+Math.max(.005,seconds),bend};
-    clearInterval(fading);
-    if(wired){
-      const g=music.gain, steps=bend===1?1:14;
-      g.cancelScheduledValues(t);g.setValueAtTime(ramp.a,t);
-      for(let i=1;i<=steps;i++){const at=t+(ramp.t1-t)*i/steps;g.linearRampToValueAtTime(levelAt(at),at);}
+    on.ramp={a:from===null?levelAt(t,on):from*on.trim,b:v*on.trim,t0:t,t1:t+Math.max(.005,seconds),bend};
+    clearInterval(on.fading);
+    const {t1}=on.ramp;
+    if(on.gain){
+      const g=on.gain.gain, steps=bend===1?1:16;
+      g.cancelScheduledValues(t);g.setValueAtTime(on.ramp.a,t);
+      for(let i=1;i<=steps;i++){const at=t+(t1-t)*i/steps;g.linearRampToValueAtTime(levelAt(at,on),at);}
       return;
     }
-    const step=()=>{const at=now();player.volume=Math.max(0,Math.min(1,levelAt(at)));if(at>=ramp.t1)clearInterval(fading);};
-    step();fading=setInterval(step,40);
+    const step=()=>{const at=now();on.player.volume=Math.max(0,Math.min(1,levelAt(at,on)));if(at>=t1)clearInterval(on.fading);};
+    step();on.fading=setInterval(step,40);
   }
   // A long swell starts at a whisper. A short one only takes the edge off.
   const grow=()=>swell>.5?loud(1,swell,{from:.1,bend:1.5}):loud(1,swell,{from:0});
+
+  // A short tune repeats until half a minute is full. Time and seeking count in that whole length.
+  const length=(d=deck)=>Number.isFinite(d.player.duration)&&d.player.duration>0?d.player.duration:30;
+  const whole=(d=deck)=>d.player.loop?Math.max(30,length(d)):length(d);
+  const played=(d=deck)=>(d.player.currentTime||0)+d.loops*length(d);
+  // Most previews are cut off at full volume. Here every song dies away over its last seconds.
+  const TAIL=4.6;
+  function watch(){
+    const d=deck,{player}=d;
+    if(state!=='playing'||player.paused||d.leaving)return;
+    if(player.loop&&player.currentTime<d.last-.6)d.loops++;
+    d.last=player.currentTime;
+    const left=whole(d)-played(d);
+    if(player.loop&&left<.06){d.over=true;player.pause();report('ended');return;}
+    if(!d.ending&&left<d.tail){d.ending=true;loud(0,Math.max(.1,left-.12),{bend:1.8});}
+  }
+  setInterval(watch,50);
+  function seek(p){
+    const d=deck, n=length(d), at=Math.max(0,Math.min(whole(d)-.4,p*whole(d)));
+    d.loops=d.player.loop?Math.floor(at/n):0;d.last=0;d.over=d.ending=false;
+    try{d.player.currentTime=at-d.loops*n;}catch{}
+  }
+
   // Call inside a tap. The song starts silently, then waits at 0 for its cue.
   // If the cue came while it was still loading, it simply starts as soon as it can.
   function arm(url,gain=0){
-    const mine=++token;
-    clearTimeout(stopping);
-    trim=10**(gain/20);
+    const mine=++token, d=deck, {player}=d;
+    clearTimeout(d.stopping);
+    Object.assign(d,{trim:10**(gain/20),loops:0,last:0,tail:TAIL,ending:false,over:false,leaving:false});
     state='arming';
     wire();loud(0,.001);
     player.src=url;
-    player.muted=!wired&&!enabled;
+    player.muted=!d.gain&&!enabled;
     const ready=new Promise(resolve=>{
       const finish=ok=>{
         if(mine!==token)return resolve(false);
@@ -182,35 +222,60 @@ const Sound=(()=>{
   }
   // seconds: how long the song takes to reach its full volume.
   async function cue(seconds=.02){
-    const mine=token;
+    const mine=token, d=deck;
     wanted=true;swell=seconds;
     if(state!=='armed'&&state!=='playing')return false;
-    clearTimeout(stopping);
-    state='playing';
+    clearTimeout(d.stopping);
+    state='playing';d.leaving=false;
     loud(0,.001);
-    try{await player.play();}
+    try{await d.player.play();}
     catch{if(mine===token)state='blocked';return false;}
     if(mine!==token)return false;
     grow();   // Counted from the first sound, not from the tap.
     return true;
   }
-  function pause(fade=.12){
-    if(player.paused)return;
-    const mine=token;
-    loud(0,fade);
-    clearTimeout(stopping);
-    stopping=setTimeout(()=>{if(mine===token)player.pause();},fade*1000+20);
+  function pause(fade=.35){
+    const d=deck;
+    if(d.player.paused||d.leaving)return;
+    d.leaving=true;
+    loud(0,fade,{bend:1.6});
+    clearTimeout(d.stopping);
+    d.stopping=setTimeout(()=>{if(d===deck)d.player.pause();},fade*1000+20);
+    report('pause');   // The button answers at once. The sound takes a moment longer.
   }
   function resume(){
-    clearTimeout(stopping);
-    state='playing';loud(1,.35);
-    if(player.ended||player.duration-player.currentTime<.1)player.currentTime=0;
+    const d=deck,{player}=d;
+    clearTimeout(d.stopping);
+    const again=d.over||player.ended||whole(d)-played(d)<.1;
+    if(again)seek(0);
+    const left=whole(d)-played(d);
+    // Close to the end there is only time for a shorter goodbye.
+    Object.assign(d,{leaving:false,over:false,ending:false,tail:Math.min(TAIL,Math.max(.5,(left-.6)*.7))});
+    state='playing';
+    if(again)loud(1,2.6,{from:.1,bend:1.5});else loud(1,.5);
     return player.play().then(()=>true,()=>false);
   }
-  function drop(){token++;wanted=false;clearTimeout(stopping);clearInterval(fading);state='empty';player.pause();player.removeAttribute('src');player.load();}
+  function clear(d){
+    clearTimeout(d.stopping);clearInterval(d.fading);
+    d.ending=d.over=false;
+    d.player.pause();
+    if(d.player.hasAttribute('src')){d.player.removeAttribute('src');d.player.load();}
+  }
+  // The song that is on fades away on its own deck. Whatever comes next gets the other one.
+  function drop(fade=.9){
+    token++;wanted=false;
+    if(state==='empty')return;
+    const old=deck, heard=!old.player.paused&&levelAt(now(),old)>.002;
+    state='empty';
+    deck=decks[old===decks[0]?1:0];
+    clear(deck);
+    if(!heard||!fade){clear(old);return;}
+    loud(0,fade,{bend:1.8,on:old});
+    old.stopping=setTimeout(()=>clear(old),fade*1000+60);
+  }
   const spectrum=new Uint8Array(512);
   function energy(){
-    if(!wired||player.paused)return {bass:0,all:0};
+    if(!deck.gain||deck.player.paused)return {bass:0,all:0};
     analyser.getByteFrequencyData(spectrum);
     let bass=0,all=0;
     for(let i=1;i<5;i++)bass+=spectrum[i];
@@ -220,19 +285,19 @@ const Sound=(()=>{
   // How far a singing mouth opens, 0 to 1: the middle of the spectrum against its own recent level.
   let usualVoice=.4;
   function voice(){
-    if(!wired||player.paused)return null;
+    if(!deck.gain||deck.player.paused)return null;
     analyser.getByteFrequencyData(spectrum);
     let v=0;
     for(let i=7;i<64;i++)v+=spectrum[i];
     v/=57*255;
     usualVoice+=(v-usualVoice)*.03;
-    const full=trim>0?Math.min(1,levelAt(now())/trim):1;
+    const full=Math.min(1,levelAt(now())/deck.trim);
     return Math.max(0,Math.min(1,.42+(v-usualVoice)*6))*(.35+.65*full)*Math.min(1,v*6);
   }
   // n strength values from low to high notes. Without a live song they fall back to a soft wave.
   const held=new Float32Array(32), usual=new Float32Array(32).fill(.5);
   function bands(n){
-    const on=wired&&!player.paused;
+    const on=deck.gain&&!deck.player.paused;
     if(on)analyser.getByteFrequencyData(spectrum);
     const out=[];
     for(let i=0;i<n;i++){
@@ -254,7 +319,7 @@ const Sound=(()=>{
   const api={
     unlock,now,live,bands,bell,sample,crackle,energy,voice,
     get enabled(){return enabled;},
-    set enabled(v){enabled=v;if(master)master.gain.setTargetAtTime(v?1:0,ctx.currentTime,.02);if(!wired)player.muted=!v;},
+    set enabled(v){enabled=v;if(master)master.gain.setTargetAtTime(v?1:0,ctx.currentTime,.02);for(const d of decks)if(!d.gain)d.player.muted=!v;},
     press(){const t=now();hiss(t,{f:2600,v:.22,d:.03});tone(t,{f:554.4,type:'square',v:.05,d:.05});tone(t+.055,{f:831.6,type:'square',v:.05,d:.1});},
     lever(){const t=now();for(let i=0;i<7;i++)hiss(t+i*.022,{f:1500+i*190,v:.12,d:.012});tone(t+.17,{f:150,to:60,v:.5,d:.16});hiss(t+.17,{f:900,v:.3,d:.05});},
     spin(){const t=now();hiss(t,{f:300,to:2600,q:.7,v:.16,a:.2,d:.3});},
@@ -294,6 +359,12 @@ const Sound=(()=>{
       else if(mood==='shout'){say(0,988,1318.5,.06,.09);say(.08,1318.5,880,.14,.09);}
       else if(mood==='yawn')say(0,494,392,.3,.04);
     },
+    // The year is over: the channel's three notes backwards, very softly.
+    goodnight(t=now()){[2,1,0].forEach((n,i)=>{tone(t+i*.21,{f:motif[n]*2,type:'triangle',v:.085-.012*i,a:.012,d:.55+.35*i});tone(t+i*.21,{f:motif[n]*4,v:.022,a:.008,d:.4});});},
+    // The lights sink: a low, falling hum without a click.
+    dim(t=now()){tone(t,{f:277.18,to:92.5,type:'triangle',v:.13,a:.09,d:.72});tone(t,{f:138.59,to:46.25,v:.16,a:.12,d:.8});},
+    // The picture flies off into its new frame.
+    swoop(d=.45,t=now()){hiss(t,{f:420,to:2600,q:1.1,v:.075,a:d*.6,d:d*.5});tone(t,{f:277.18,to:554.37,type:'triangle',v:.05,a:d*.5,d:d*.5});},
     // A quick breath in before singing.
     breath(t=now()){hiss(t,{f:700,to:2100,q:1.3,v:.085,a:.34,d:.07});},
     // The picture comes back on softly.
@@ -315,17 +386,22 @@ const Sound=(()=>{
       }
     },
     song:{
-      player,arm,cue,pause,resume,drop,
+      arm,cue,pause,resume,drop,seek,
+      get player(){return deck.player;},
       on:f=>{listeners.add(f);return ()=>listeners.delete(f);},
       get state(){return state;},
       // 0 to 1: how far the song has grown towards its full volume.
-      get level(){return trim>0?Math.min(1,levelAt(now())/trim):1;},
-      get time(){return player.currentTime||0;},
-      get length(){return Number.isFinite(player.duration)&&player.duration>0?player.duration:30;}
+      get level(){return Math.min(1,levelAt(now())/deck.trim);},
+      get time(){return deck.player.currentTime||0;},
+      get progress(){return Math.min(1,played()/whole());},
+      get playing(){return state==='playing'&&!deck.player.paused&&!deck.player.ended&&!deck.leaving;},
+      get over(){return deck.over||deck.player.ended;},
+      // 0 while the song is on, rising to 1 through its last seconds.
+      get ending(){return deck.over?1:deck.ending?Math.max(0,Math.min(1,1-(whole()-played())/deck.tail)):0;}
     }
   };
   // A sound that fails must never stop the show.
-  for(const name of ['bell','sample','crackle','press','lever','spin','tick','lock','miss','heart','fanfare','powerdown','relay','riser','boom','stamp','type','pop','peep','breath','dawn']){
+  for(const name of ['bell','sample','crackle','press','lever','spin','tick','lock','miss','heart','fanfare','powerdown','relay','riser','dim','swoop','boom','stamp','type','pop','peep','breath','dawn','goodnight']){
     const play=api[name];
     api[name]=(...a)=>{try{return play(...a);}catch(error){console.warn(name,error);}};
   }

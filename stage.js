@@ -3,7 +3,11 @@
 const Stage=(()=>{
   const canvas=document.querySelector('#stage'), ctx=canvas.getContext('2d');
   const bloom=document.querySelector('#bloom'), bctx=bloom.getContext('2d');
-  const calm=matchMedia('(prefers-reduced-motion: reduce)');
+  // The device decides how much moves, until the visitor chooses in the guide window.
+  const wish=matchMedia('(prefers-reduced-motion: reduce)');
+  const calm={choice:null,get matches(){return this.choice??wish.matches;},choose(v){this.choice=v;mark();}};
+  const mark=()=>document.documentElement.classList.toggle('calm',calm.matches);
+  wish.addEventListener?.('change',mark);mark();
   const {body,glass,reel,button,lamp,bulbs,paper,drum,smear,keys,beacons}=Cabinet;
   const {symbols}=Art;
   const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -134,12 +138,12 @@ const Stage=(()=>{
   const strip=['money','love','health','happiness','jackpot','connection','exam','career','travel','fame','success','reunion'];
   const reels=[0,1,2].map(i=>({i,pos:i*4,speed:0,path:null,set:new Map(),order:[],hit:-9,glow:0,lit:1,last:0}));
   const s={
-    tone:'fear',room:'fear',tube:0,snow:0,dark:1,title:0,lampMode:'off',latched:0,beacon:0,wall:0,wallTone:'fear',
+    tone:'fear',room:'fear',tube:0,lit:1,snow:0,dark:1,title:0,lampMode:'off',latched:0,beacon:0,wall:0,wallTone:'fear',
     pull:0,press:0,shake:0,flash:0,flashColor:'#fff',tear:0,win:0,rays:0,dim:0,static:0,beam:0,blackout:0,
     face:{mood:'sleep',passing:'calm',until:0,shut:0,blink:0,nextBlink:2,dx:0,dy:0,tx:0,ty:0,say:0,open:0,sing:false,pop:0,shiver:0,follow:true}
   };
   const caption={plates:[],t:0,shake:0,visible:false,low:false,shine:true};
-  const big={on:false,canvas:sheet(8,8),f:2,y:0,light:0,mood:'calm',shut:0,open:0,sing:false,dx:0,dy:0,pop:0,tone:'fear',levels:null,grid:0,card:0,wipe:0,rays:0,bars:0,mark:0,shine:0};
+  const big={on:false,canvas:sheet(8,8),f:2,y:0,light:0,mood:'calm',shut:0,open:0,sing:false,dx:0,dy:0,pop:0,tone:'fear',levels:null,grid:0,card:0,rays:0,bars:0,mark:0,shine:0,goal:null,leave:0};
   const bits=[];
   let clock=0,frameId=0,pointer=null,frameCount=0,lift=0;
 
@@ -209,7 +213,7 @@ const Stage=(()=>{
     }
   }
   const other=(...avoid)=>{let k;do k=strip[Math.floor(Math.random()*strip.length)];while(avoid.includes(k));return k;};
-  // Brings one reel to rest on `key`. The tap decides when; the mode decides how.
+  // Brings one reel to rest on `key`. The mode decides how.
   function halt(i,key,{mode='quick',seconds=.3,onBeat}={}){
     const r=reels[i], p0=r.path?r.path(clock):r.pos, t0=clock;
     const events=[];
@@ -247,7 +251,7 @@ const Stage=(()=>{
       r.stop={end,target,events,onBeat,resolve,key};
     });
   }
-  function settle(r){
+  function land(r){
     const {target,resolve,key}=r.stop;
     r.pos=target;r.path=null;r.stop=null;r.hit=clock;r.set.set(target,key);
     resolve();
@@ -267,7 +271,7 @@ const Stage=(()=>{
       r.speed=(r.pos-before);
       if(r.stop){
         while(r.stop.events.length&&clock>=r.stop.events[0][0])r.stop.onBeat?.(r.stop.events.shift()[1]);
-        if(clock>=r.stop.end||hurry){settle(r);continue;}
+        if(clock>=r.stop.end||hurry){land(r);continue;}
       }
       const n=Math.floor(r.pos+.5);
       if(n!==r.last){r.last=n;api.onTick?.(r.i,!!r.stop);}
@@ -373,6 +377,8 @@ const Stage=(()=>{
         // Rounded like the glass in front of it
         tubeCtx.fillStyle='#050206';
         corner.forEach((n,i)=>{for(const j of [i,h-1-i]){tubeCtx.fillRect(0,j,n,1);tubeCtx.fillRect(w-n,j,n,1);}});
+        // The picture can be turned down like a lamp instead of being switched off.
+        if(s.lit<1){tubeCtx.fillStyle='rgba(5,2,6,'+(1-clamp(s.lit)).toFixed(3)+')';tubeCtx.fillRect(0,0,w,h);}
         ctx.drawImage(tube,0,0,w,h,X,Y,wide,tall);
       }
     }
@@ -717,12 +723,13 @@ const Stage=(()=>{
     const {W,H}=view, C=Math.round(Math.min(W*.5,H*.3)/2)*2, f=Math.min(W/106,H/152);
     return {f,C,x:W/2,y:Math.round(H*.32),cover:Math.round(H*.32+27*f+C/2),left:Math.round(W/2-C*.62)};
   }
-  function drawBig(dt){
-    const {W,H}=view, b=big, at=closeUp(), x=at.x, y=at.y+b.y, tone=Face.tones[b.tone], still=calm.matches;
+  // The bright screen behind the singer
+  function drawGlow(){
+    const {W,H}=view, b=big, at=closeUp(), x=at.x, y=at.y+b.y, tone=Face.tones[b.tone];
     ctx.drawImage(Face.screen(b.tone,W,H),0,0);
     if(b.rays>.02){
       // A slow sunburst behind the singer
-      const r=Math.hypot(W,H), turn=still?0:clock*.16;
+      const r=Math.hypot(W,H), turn=calm.matches?0:clock*.16;
       ctx.fillStyle=tone.screen[0];ctx.globalAlpha=.5*b.rays;
       for(let i=0;i<9;i++){
         const a=turn+i*Math.PI*2/9;
@@ -741,21 +748,33 @@ const Stage=(()=>{
         ctx.fillStyle=tone.eyeHex[3];ctx.fillRect(X,H-tall,w,2);
       }
     }
+  }
+  // The record: middle x and y, size, the three lines of its frame, and how far the disc looks out.
+  function drawRecord(x,y,C,[outer,cream,inner],out){
+    const X=Math.round(x-C/2), Y=Math.round(y-C/2), R=Math.round(big.discR), edge=(n,color)=>{ctx.fillStyle=color;ctx.fillRect(X-n,Y-n,C+2*n,C+2*n);};
+    if(out>.02){
+      const r=Math.round(C*.46);
+      ctx.drawImage(disc(R,big.tone,calm.matches?0:Math.floor(clock*11)),Math.round(X+C*(.5+.42*out))-r,Y+(C>>1)-r,2*r,2*r);
+    }
+    edge(outer,'#12060f');edge(cream,'#fff3dc');edge(inner,'#12060f');
+    if(big.levels)ctx.drawImage(big.levels[Math.min(big.levels.length-1,big.grid)],X,Y,C,C);
+  }
+  // The face gets its own small sheet, so a large screen costs no more than a small one.
+  function drawSinger(x,y,f,gap,rim){
+    const b=big, at=closeUp(), w=Math.min(view.W,Math.ceil(at.f*1.16*100/2)*2), h=Math.ceil(at.f*1.16*64);
+    if(b.canvas.width!==w||b.canvas.height!==h){b.canvas.width=w;b.canvas.height=h;}
+    Face.paint(b.canvas,{x:w/2,y:Math.round(h*.45),f,gap,name:b.tone,mood:b.mood,dx:b.dx,dy:b.dy,shut:Math.max(b.shut,b.mark?0:lids(face)),open:b.open,pop:b.pop,rim});
+    ctx.drawImage(b.canvas,Math.round(x-w/2),Math.round(y-Math.round(h*.45)));
+  }
+  const logo=()=>Letters.plate('WHATIF.EXE',{scale:view.W>=190?2:1,face:'cream',wordmark:true});
+  function drawBig(dt){
+    const {W,H}=view, b=big, at=closeUp(), C=at.C;
+    b.discR=C*.46;
+    drawGlow();
     // Notes and confetti fly behind the singer, never across the eyes or the cover.
     drawBits(dt);
-    if(b.card>.01){
-      const C=at.C, X=at.left, Y=Math.round(at.cover-C/2+(1-b.card)*(H-at.cover+C)+(still?0:b.pop*2)), R=Math.round(C*.46);
-      ctx.drawImage(disc(R,b.tone,still?0:Math.floor(clock*11)),Math.round(X+C*.92)-R,Y+(C>>1)-R);
-      ctx.fillStyle='#12060f';ctx.fillRect(X-4,Y-4,C+8,C+8);
-      ctx.fillStyle='#fff3dc';ctx.fillRect(X-3,Y-3,C+6,C+6);
-      ctx.fillStyle='#12060f';ctx.fillRect(X-1,Y-1,C+2,C+2);
-      if(b.levels)ctx.drawImage(b.levels[Math.min(b.levels.length-1,b.grid)],X,Y,C,C);
-    }
-    // The face gets its own small sheet, so a large screen costs no more than a small one.
-    const w=Math.min(W,Math.ceil(at.f*1.16*100/2)*2), h=Math.ceil(at.f*1.16*64);
-    if(b.canvas.width!==w||b.canvas.height!==h){b.canvas.width=w;b.canvas.height=h;}
-    Face.paint(b.canvas,{x:w/2,y:Math.round(h*.45),f:b.f*at.f,name:b.tone,mood:b.mood,dx:b.dx,dy:b.dy,shut:Math.max(b.shut,b.mark?0:lids(face)),open:b.open,pop:b.pop,rim:Math.max(1,Math.round(at.f))});
-    ctx.drawImage(b.canvas,Math.round(x-w/2),Math.round(y-Math.round(h*.45)));
+    if(b.card>.01)drawRecord(at.left+C/2,at.cover+(1-b.card)*(H-at.cover+C)+(calm.matches?0:b.pop*2),C,[4,3,1],1);
+    drawSinger(at.x,at.y+b.y,b.f*at.f,23,Math.max(1,Math.round(at.f)));
     if(b.light<1){
       // Low light keeps the colour of the year instead of turning grey.
       const deep=mixHex(lamplight[b.tone][1],lamplight[b.tone][1],0), u=clamp(b.light);
@@ -765,16 +784,69 @@ const Stage=(()=>{
       ctx.globalCompositeOperation='source-over';
     }
     if(b.mark>0){
-      const name=Letters.plate('WHATIF.EXE',{scale:W>=190?2:1,face:'cream',wordmark:true});
-      Letters.draw(ctx,name,Math.round(x)-(name.width>>1),Math.round(at.cover-name.height/2),b.shine,clamp(b.mark));
+      const name=logo();
+      Letters.draw(ctx,name,Math.round(at.x)-(name.width>>1),Math.round(at.cover-name.height/2),b.shine,clamp(b.mark));
     }
-    if(b.wipe>0&&b.levels){
-      // The cover grows until nothing else is left.
-      const C=at.C, end=Math.max(W,H)*1.02, size=Math.round((C+(end-C)*b.wipe)/2)*2;
-      const X=Math.round(at.left+C/2+(x-at.left-C/2)*b.wipe-size/2), Y=Math.round(at.cover+(H/2-at.cover)*b.wipe-size/2);
-      ctx.fillStyle='#fff3dc';ctx.fillRect(X-3,Y-3,size+6,size+6);
-      ctx.drawImage(b.levels[3],X,Y,size,size);
+  }
+  // ---------- No picture simply stops ----------
+  // The close-up moves into a frame of the next scene: the TV of the machine or the head of the answer window.
+  // goal, in screen pixels: x, y, w, h of the frame; fx, fy, f, gap of the face; cover {x, y, s}; plate, where the logo goes.
+  const film=sheet(8,8), filmCtx=film.getContext('2d');
+  async function settle(goal,ms){
+    if(calm.matches){dissolve(Math.max(700,ms));big.on=false;return;}
+    const u=1/view.px, of=o=>o&&Object.fromEntries(Object.entries(o).map(([k,v])=>[k,k==='gap'?v:typeof v==='object'?of(v):v*u]));
+    Object.assign(big,{goal:of(goal),leave:0});
+    tween(big,{rays:0},ms);
+    await tween(big,{leave:1},ms,'both');
+    Object.assign(big,{on:false,goal:null,leave:0,mark:0});
+  }
+  function keepFilm(){
+    const {W,H}=view;
+    if(film.width!==W||film.height!==H){film.width=W;film.height=H;}
+    drawGlow();
+    filmCtx.globalCompositeOperation='copy';filmCtx.drawImage(canvas,0,0);
+  }
+  function drawFilm(){
+    const {W,H}=view, b=big, at=closeUp(), g=b.goal, q=b.leave, to=(from,goal)=>from+(goal-from)*q;
+    const X=Math.round(to(0,g.x)), Y=Math.round(to(0,g.y)), w=Math.round(to(W,g.x+g.w))-X, h=Math.round(to(H,g.y+g.h))-Y;
+    ctx.save();
+    ctx.beginPath();ctx.rect(X,Y,w,h);ctx.clip();
+    ctx.drawImage(film,0,0,W,H,X,Y,w,h);
+    // Towards the end the glow takes over the grain of the small TV, so its dots do not flicker.
+    if(!g.cover&&q>.5){ctx.globalAlpha=(q-.5)*2;ctx.drawImage(Face.screen(b.tone,Math.round(g.w),Math.round(g.h)),X,Y,w,h);ctx.globalAlpha=1;}
+    drawSinger(to(at.x,g.fx),to(at.y+b.y,g.fy),to(b.f*at.f,g.f),to(23,g.gap),to(Math.max(1,at.f),0));
+    if(b.card>.01&&g.cover){
+      const C=Math.round(to(at.C,g.cover.s)), line=2/view.px;
+      drawRecord(to(at.left+at.C/2,g.cover.x),to(at.cover,g.cover.y),C,[to(4,3*line),to(3,2*line),to(1,line)].map(Math.round),1-q);
     }
+    ctx.restore();
+    if(b.mark>0&&g.plate){
+      const name=logo(), k=to(1,g.plate.w/name.width), pw=name.width*k, ph=name.height*k;
+      ctx.globalAlpha=clamp((1-q)*4);
+      ctx.drawImage(name,Math.round(to(at.x,g.plate.x)-pw/2),Math.round(to(at.cover,g.plate.y)-ph/2),Math.round(pw),Math.round(ph));
+      ctx.globalAlpha=1;
+    }
+  }
+  // Where the TV of the machine is, in screen pixels
+  function socket(){
+    const {ox,oy,px}=view, name=Letters.plate('WHATIF.EXE',{scale:1,face:'cream'});
+    const o={x:ox+glass.x,y:oy+glass.y-lift,w:glass.w,h:glass.h,f:1,fx:ox+glass.x+61,fy:oy+glass.y-lift+24};
+    for(const k of Object.keys(o))o[k]*=px;
+    return {...o,gap:23,plate:{x:(ox+88)*px,y:(oy+101+name.height/2)*px,w:name.width*px}};
+  }
+  // The last picture stays and fades over whatever comes next.
+  const old=sheet(8,8), oldCtx=old.getContext('2d');
+  let melt=null;
+  function dissolve(ms=600){
+    const {W,H}=view;
+    if(old.width!==W||old.height!==H){old.width=W;old.height=H;}
+    oldCtx.globalCompositeOperation='copy';oldCtx.drawImage(canvas,0,0);
+    melt={from:clock,long:ms/1000};
+  }
+  function drawOld(){
+    const u=(clock-melt.from)/melt.long;
+    if(u>=1||old.width!==view.W||old.height!==view.H){melt=null;return;}
+    ctx.globalAlpha=1-ease.both(clamp(u));ctx.drawImage(old,0,0);ctx.globalAlpha=1;
   }
 
   // ---------- Power-on: a beam, then static over the whole picture ----------
@@ -844,8 +916,10 @@ const Stage=(()=>{
     big.pop*=Math.exp(-dt*8);
     const {W,H}=view;
     ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.imageSmoothingEnabled=false;
-    if(big.on)drawBig(dt);
+    if(big.on&&!big.goal)drawBig(dt);
     else{
+      const leaving=big.on;
+      if(leaving)keepFilm();
       const jolt=calm.matches?0:s.shake;
       const jx=Math.round((Math.random()-.5)*7*jolt), jy=Math.round((Math.random()-.5)*6*jolt);
       ctx.fillStyle='#050206';ctx.fillRect(0,0,W,H);
@@ -860,8 +934,10 @@ const Stage=(()=>{
       drawDust(dt);
       if(s.dim>.01){ctx.fillStyle='rgba(4,2,6,'+(s.dim).toFixed(3)+')';ctx.fillRect(0,0,W,H);}
       drawTitle();
+      if(leaving)drawFilm();
       drawBits(dt);
     }
+    if(melt)drawOld();
     drawCaption(dt);
     if(s.static>.01)drawStatic();
     if(s.beam>0&&s.beam<2)drawBeam();
@@ -879,7 +955,7 @@ const Stage=(()=>{
     onTick:null,onFrame:null,onBeat:null,beat:null,
     tween,wait,until,hurry:hurryUp,get hurrying(){return hurry;},
     get clock(){return clock;},
-    spinUp,halt,swap,setReels,glow,sticker,palettes,burst,say,lookAt,feel,levelsFrom,levelsFromSymbol,resize,
+    spinUp,halt,swap,setReels,settle,dissolve,socket,glow,sticker,palettes,burst,say,lookAt,feel,levelsFrom,levelsFromSymbol,resize,
     clear(){for(const b of bits)b.life=Math.min(b.life,Math.max(0,b.t)+Math.random()*.35);},
     flash(v=.8,color='#fff6dc'){s.flash=v;s.flashColor=color;},
     shake(v=1){s.shake=Math.max(s.shake,v);},
